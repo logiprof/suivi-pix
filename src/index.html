@@ -194,6 +194,7 @@
     <h2>Notation</h2>
     <p class="hint" id="gIntro"></p>
     <div class="row">
+      <input id="gSearch" type="search" placeholder="Rechercher un élève (nom, identifiant, classe)" style="font:inherit;padding:6px 10px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--ink);min-width:280px">
       <label id="gClassBox" class="muted" style="font-size:13px" hidden>Classe <select id="gClass"></select></label>
       <button id="gAdd">+ Ajouter un élève</button>
       <button id="gSync" title="Reprend les niveaux de la dernière analyse (les pénalités manuelles et remarques sont gardées)">Mettre à jour depuis l'analyse</button>
@@ -205,7 +206,7 @@
     </div>
     <div id="gChips" class="chips"></div>
     <div id="gTable"></div>
-    <p class="hint" style="margin-top:10px">Cochez les pénalités directement dans le tableau. Cliquez sur ✎ pour le détail d'un élève : niveaux, autre pénalité, remarque, identifiants corrigés.</p>
+    <p class="hint" style="margin-top:10px">Cochez les pénalités directement dans le tableau. ↻ relit les niveaux de l'élève sur Pix (pénalités et remarque gardées). ✎ ouvre le détail : niveaux, classe, date, statut, autre pénalité, remarque, identifiants corrigés.</p>
   </section>
 </main>
 
@@ -940,7 +941,7 @@ const DEFAULT_GRADING = {
   students: [], importedFrom: "",
 };
 const STATUS_LABEL = { evalue: "Évalué", non_remis: "Non remis", a_completer: "À compléter" };
-let gClass = "", gSort = "classe", gDir = 1, saveTimer = null, sdId = null, sdDraft = null;
+let gClass = "", gSearch = "", gSort = "classe", gDir = 1, gBusy = new Set(), saveTimer = null, sdId = null, sdDraft = null;
 
 function G() {
   if (!settings.grading) settings.grading = JSON.parse(JSON.stringify(DEFAULT_GRADING));
@@ -1033,11 +1034,13 @@ $("gSync").onclick = () => {
 const gClsOf = (s) => s.classe || "(sans classe)";
 function gRows() {
   const g = G();
-  const rows = g.students.filter(s => !gClass || gClsOf(s) === gClass);
+  const q = norm(gSearch);
+  const rows = g.students.filter(s => (!gClass || gClsOf(s) === gClass) && (!q || norm([s.name, s.login, s.classe].join(" ")).includes(q)));
   const val = (s) => {
     if (gSort === "name") return norm(s.name);
     if (gSort === "classe") return classKey(gClsOf(s)) + "|" + norm(s.name);
     if (gSort === "date") return s.dateSort || "";
+    if (gSort === "checked") return s.levels ? s.checkedAt || "" : "";
     const c = gradeCalc(s);
     if (gSort === "grade") return c.grade == null ? -1 : c.grade;
     if (gSort === "points") return c.final == null ? -1 : c.final;
@@ -1059,6 +1062,11 @@ function renderGrading() {
 
   const rows = gRows();
   ["gExcel", "gPdfAll", "gPdfZip"].forEach(id => $(id).disabled = !rows.length);
+  if (g.students.length && !rows.length) {
+    $("gChips").innerHTML = "";
+    $("gTable").innerHTML = `<p class="hint" style="margin-top:14px">Aucun élève ne correspond à « ${esc(gSearch)} »${gClass ? " dans la classe " + esc(gClass) : ""}.</p>`;
+    return;
+  }
   if (!g.students.length) {
     $("gChips").innerHTML = "";
     $("gTable").innerHTML = `<p class="hint" style="margin-top:14px">Aucun élève pour l'instant. Lancez une analyse dans l'onglet 1, ou ajoutez un élève à la main.</p>`;
@@ -1077,6 +1085,7 @@ function renderGrading() {
   const arrow = (k) => gSort === k ? (gDir > 0 ? " ▲" : " ▼") : "";
   let h = `<div class="table-wrap"><table><thead><tr><th class="name" data-gsort="name">Élève${arrow("name")}</th>` +
     (hasClass ? `<th data-gsort="classe">Classe${arrow("classe")}</th>` : "") + `<th data-gsort="date">Envoi${arrow("date")}</th>` +
+    `<th data-gsort="checked" title="Date du dernier relevé des niveaux sur Pix">Niveaux du${arrow("checked")}</th>` +
     cols.map(k => `<th title="${esc(compName(k))}">${esc(k)}</th>`).join("") +
     `<th class="total">Total<br><span style="font-weight:400">max ${esc(g.maxPoints)}</span></th><th>Pén.<br><span style="font-weight:400">niv. ${R.min}</span></th>` +
     g.penaltyTypes.map(t => `<th class="pencol" title="${esc(t.label)} : −${fmtP(num(t.points))} pt">${esc(t.label)}<br><span style="font-weight:400">−${fmtP(num(t.points))}</span></th>`).join("") +
@@ -1086,7 +1095,8 @@ function renderGrading() {
     const tags = (s.added ? `<span class="tag man">ajouté</span>` : "") + (s.source === "manuel" ? `<span class="tag man">niveaux manuels</span>` : "") +
       (c.state === "non_remis" ? `<span class="tag nr">non remis</span>` : c.state === "a_completer" ? `<span class="tag">à compléter</span>` : "");
     h += `<tr data-id="${esc(s.id)}"><td class="name" title="${esc(s.login || "")}">${esc(s.name)}${tags}</td>` +
-      (hasClass ? `<td>${esc(s.classe)}</td>` : "") + `<td class="muted" style="font-size:12px">${esc(s.date)}</td>`;
+      (hasClass ? `<td>${esc(s.classe)}</td>` : "") + `<td class="muted" style="font-size:12px">${esc(s.date)}</td>` +
+      `<td class="muted" style="font-size:12px" title="${esc(s.source === "manuel" ? "niveaux saisis à la main" : "")}">${s.levels ? esc(isoToText(s.checkedAt)) + (s.source === "manuel" ? " ✍" : "") : ""}</td>`;
     for (const x of c.cols) {
       const cls = !s.levels ? "low" : x.lvl < R.min ? "bad" : R.max && x.lvl > R.max ? "mid" : "ok";
       h += `<td class="lvl ${cls}">${!s.levels ? "" : x.ns ? "–" : x.lvl}</td>`;
@@ -1097,12 +1107,14 @@ function renderGrading() {
     h += `<td><input class="extra" type="number" min="0" step="0.5" data-extra value="${esc(s.extra && s.extra.points !== "" ? s.extra.points : "")}" title="${esc((s.extra && s.extra.label) || "Autre pénalité (points)")}"></td>`;
     h += `<td class="lvl">${c.final != null ? fmtP(c.final) : ""}${c.final != null && c.penaltyTotal ? `<small style="color:var(--err)">−${fmtP(c.penaltyTotal)}</small>` : ""}</td>`;
     h += `<td class="grade ${c.grade == null ? "" : c.grade < 4 ? "insuf" : "suf"}">${c.grade != null ? c.grade.toFixed(2) : `<span class="muted" style="font-size:12px;font-weight:400">${esc(STATUS_LABEL[c.state] || "")}</span>`}</td>`;
-    h += `<td style="white-space:nowrap"><button class="link" data-edit title="Détail, niveaux, remarque">✎</button> <button class="link" data-pdf title="Fiche PDF">PDF</button></td></tr>`;
+    h += `<td style="white-space:nowrap">${gBusy.has(s.id) ? `<span class="muted" style="font-size:12px">Pix…</span>` : `<button class="link" data-refresh title="Actualiser les niveaux sur Pix">↻</button>`} ` +
+      `<button class="link" data-edit title="Détail, niveaux, remarque">✎</button> <button class="link" data-pdf title="Fiche PDF">PDF</button></td></tr>`;
   }
   h += `</tbody></table></div>`;
   $("gTable").innerHTML = h;
 }
 $("gClass").onchange = (e) => { gClass = e.target.value; renderGrading(); };
+$("gSearch").oninput = (e) => { gSearch = e.target.value; renderGrading(); };
 $("gTable").addEventListener("click", (e) => {
   const th = e.target.closest("th[data-gsort]");
   if (th) { const k = th.dataset.gsort; if (gSort === k) gDir = -gDir; else { gSort = k; gDir = ["name", "classe"].includes(k) ? 1 : -1; } renderGrading(); return; }
@@ -1110,7 +1122,8 @@ $("gTable").addEventListener("click", (e) => {
   if (!tr) return;
   const s = G().students.find(x => x.id === tr.dataset.id);
   if (!s) return;
-  if (e.target.closest("[data-edit]")) openStudent(s.id);
+  if (e.target.closest("[data-refresh]")) refreshStudent(s);
+  else if (e.target.closest("[data-edit]")) openStudent(s.id);
   else if (e.target.closest("[data-pdf]")) exportPdf([s], "single");
 });
 $("gTable").addEventListener("change", (e) => {
@@ -1121,6 +1134,40 @@ $("gTable").addEventListener("change", (e) => {
   else if (e.target.hasAttribute("data-extra")) { s.extra = s.extra || { label: "" }; s.extra.points = e.target.value; }
   saveSoon(); renderGrading();
 });
+
+/* --- actualiser les niveaux d'un élève sur Pix --- */
+function passwordFor(s) {
+  const k = String(s.login || "").trim().toLowerCase();
+  const hit = k && students.find(x => String(x.login).trim().toLowerCase() === k);
+  return hit ? hit.password : "";
+}
+async function refreshStudent(s) {
+  const password = passwordFor(s);
+  if (!s.login || !password) {
+    // mot de passe inconnu (fichier pas chargé, élève ajouté…) : on le demande dans la fiche
+    openStudent(s.id);
+    $("sdCheckMsg").innerHTML = `<span style="color:var(--mid)">Pour actualiser, saisissez le mot de passe Pix de l'élève (ou rechargez le fichier des élèves dans l'onglet Analyse), puis « Vérifier sur Pix ».</span>`;
+    $(s.login ? "sdPassword" : "sdLogin").focus();
+    return;
+  }
+  gBusy.add(s.id); renderGrading();
+  let res;
+  try { res = await api("/api/check", { domain: settings.domain, login: s.login, password }); }
+  catch (e) { res = { ok: false, error: "Suivi Pix ne répond pas (" + e.message + ")." }; }
+  gBusy.delete(s.id);
+  if (res.ok) {
+    s.levels = {};
+    for (const c of res.scorecards) s.levels[c.index] = { level: c.level, earnedPix: c.earnedPix, status: c.status };
+    if (learnComps(res.scorecards)) save();
+    s.source = "pix"; s.checkedAt = new Date().toISOString(); s.error = "";
+    if (s.status !== "evalue") s.status = "evalue";
+    save();
+  } else {
+    s.error = res.error;
+    alert(`${s.name} : ${res.error}`);
+  }
+  renderGrading();
+}
 
 /* --- fiche élève (détail, ajout manuel) --- */
 function openStudent(id) {

@@ -49,6 +49,11 @@ SUIVI PIX — mode d'emploi
        · Pénalités manuelles à cocher dans le tableau : retard, remise par le
          mauvais canal, mauvais identifiant (+ « Autre », points libres).
          Types et points modifiables dans « Barème et pénalités… ».
+       · Recherche par nom, identifiant ou classe ; colonne « Niveaux du » =
+         date du dernier relevé sur Pix.
+       · ↻ : relit les niveaux d'un élève sur Pix (pénalités et remarque
+         gardées). Sans le fichier des élèves chargé, la fiche s'ouvre pour
+         saisir son mot de passe.
        · ✎ : détail d'un élève (niveaux, remarque, statut). Identifiants
          corrigés → « Vérifier sur Pix » récupère les niveaux et coche
          « Mauvais identifiant ».
