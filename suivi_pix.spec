@@ -4,12 +4,12 @@ import os
 import re
 
 with open(os.path.join("src", "server.py"), encoding="utf-8") as f:
-    VERSION = re.search(r'^VERSION = "([^"]+)"', f.read(), re.M).group(1)
+    VERSION = re.search(r'^VERSION = .*"(\d+\.\d+\.\d+)"', f.read(), re.M).group(1)
 
 a = Analysis(
     ["src/server.py"],
     datas=[("src/index.html", ".")],
-    hiddenimports=["pdf_report"],
+    hiddenimports=["pdf_report", "updater"],
     excludes=["tkinter", "unittest", "pydoc", "doctest", "lib2to3"],
     noarchive=False,
 )

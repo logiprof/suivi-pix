@@ -70,6 +70,37 @@ class PdfTests(unittest.TestCase):
         self.assertEqual(names, ["9VG2 - Dupont Léa.pdf", "9VG2 - Dupont Léa (2).pdf"])
 
 
+class UpdaterTests(unittest.TestCase):
+    def test_versions(self):
+        import updater
+        self.assertGreater(updater.parse_version("v1.10.0"), updater.parse_version("1.9.3"))
+        self.assertEqual(updater.parse_version("2"), (2, 0, 0))
+
+    def test_check_with_local_feed(self):
+        import http.server, tempfile, importlib
+        d = tempfile.mkdtemp()
+        with open(os.path.join(d, "feed.json"), "w") as f:
+            json.dump({"tag_name": "v9.9.9", "body": "Nouveautés", "html_url": "https://example.invalid",
+                       "assets": [{"name": "Suivi-Pix-macOS.zip", "browser_download_url": "http://127.0.0.1/x.zip"}]}, f)
+        handler = lambda *a, **k: http.server.SimpleHTTPRequestHandler(*a, directory=d, **k)
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        srv.RequestHandlerClass.log_message = lambda *a: None
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            os.environ["SUIVI_PIX_UPDATE_FEED"] = "http://127.0.0.1:%d/feed.json" % srv.server_address[1]
+            import updater
+            importlib.reload(updater)
+            info = updater.check("1.9.0")
+            self.assertTrue(info["newer"])
+            self.assertEqual(info["latest"], "9.9.9")
+            self.assertFalse(updater.check("9.9.9")["newer"])
+            ok, why = updater.can_self_update()   # pas l'app construite : pas d'installation
+            self.assertFalse(ok)
+        finally:
+            srv.shutdown()
+            os.environ.pop("SUIVI_PIX_UPDATE_FEED", None)
+
+
 class ServerTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

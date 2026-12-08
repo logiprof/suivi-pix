@@ -21,6 +21,9 @@ jobs:
     runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
+      - name: Récupérer le message du tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: git fetch --force origin "+$GITHUB_REF:$GITHUB_REF"
 
       - name: Installer Python (python.org, universal2)
         run: |
@@ -86,6 +89,38 @@ jobs:
           ditto -c -k --sequesterRsrc --keepParent "pack/Suivi Pix" Suivi-Pix-macOS.zip
           ls -lh Suivi-Pix-macOS.zip
 
+      - name: Tester la mise à jour intégrée (remplacement et relance de l'app)
+        run: |
+          set -x
+          APPS="$RUNNER_TEMP/apps"; FEED="$RUNNER_TEMP/feed"
+          mkdir -p "$APPS" "$FEED"
+          ditto "dist/Suivi Pix.app" "$APPS/Suivi Pix.app"
+          touch "$APPS/Suivi Pix.app/Contents/Resources/ANCIENNE_VERSION"
+          cp Suivi-Pix-macOS.zip "$FEED/"
+          printf '{"tag_name":"v9.9.9","body":"test","html_url":"https://example.invalid","assets":[{"name":"Suivi-Pix-macOS.zip","browser_download_url":"http://127.0.0.1:8790/Suivi-Pix-macOS.zip"}]}' > "$FEED/feed.json"
+          (cd "$FEED" && python3 -m http.server 8790 >/dev/null 2>&1 &)
+          sleep 2
+          SUIVI_PIX_UPDATE_FEED=http://127.0.0.1:8790/feed.json SUIVI_PIX_VERSION_OVERRIDE=1.0.0 SUIVI_PIX_NO_BROWSER=1 SUIVI_PIX_PORT=8767 \
+            "$APPS/Suivi Pix.app/Contents/MacOS/Suivi Pix" &
+          OLDPID=$!
+          for i in $(seq 1 20); do curl -fsS http://127.0.0.1:8767/ -o upd.html && break; sleep 1; done
+          TOKEN=$(grep -o 'const TOKEN = "[^"]*"' upd.html | cut -d'"' -f2)
+          curl -fsS -X POST -H "X-Suivi-Token: $TOKEN" -d '{}' http://127.0.0.1:8767/api/update/check | tee check.json
+          grep -q '"newer": true' check.json && grep -q '"canInstall": true' check.json
+          curl -fsS -X POST -H "X-Suivi-Token: $TOKEN" -d '{}' http://127.0.0.1:8767/api/update/install | tee install.json
+          grep -q '"ok": true' install.json
+          for i in $(seq 1 40); do kill -0 $OLDPID 2>/dev/null || break; sleep 0.5; done
+          kill -0 $OLDPID 2>/dev/null && { echo "l'ancienne app tourne encore"; exit 1; }
+          for i in $(seq 1 40); do [ ! -e "$APPS/Suivi Pix.app/Contents/Resources/ANCIENNE_VERSION" ] && [ -x "$APPS/Suivi Pix.app/Contents/MacOS/Suivi Pix" ] && break; sleep 0.5; done
+          [ ! -e "$APPS/Suivi Pix.app/Contents/Resources/ANCIENNE_VERSION" ] || { echo "app non remplacée"; exit 1; }
+          ls -a "$APPS"
+          [ ! -e "$APPS/.Suivi Pix (ancienne version).app" ] && [ ! -e "$APPS/.Suivi Pix (nouvelle version).app" ]
+          codesign --verify --deep --strict "$APPS/Suivi Pix.app" && echo "nouvelle app signée OK"
+          for i in $(seq 1 30); do pgrep -f "$APPS/Suivi Pix.app/Contents/MacOS/Suivi Pix" && break; sleep 1; done
+          pgrep -f "$APPS/Suivi Pix.app/Contents/MacOS/Suivi Pix" && echo "nouvelle app relancée OK"
+          pkill -f "$APPS/Suivi Pix.app/Contents/MacOS/Suivi Pix" || true
+          echo "MISE A JOUR INTEGREE OK"
+
       - uses: actions/upload-artifact@v4
         with:
           name: Suivi-Pix-macOS
@@ -96,6 +131,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" Suivi-Pix-macOS.zip \
-            --title "Suivi Pix $GITHUB_REF_NAME" \
-            --notes "Télécharger **Suivi-Pix-macOS.zip**, le décompresser et glisser « Suivi Pix.app » dans Applications. Voir le Lisez-moi pour le premier lancement."
+          # Notes = message du tag (nouveautés), + rappel d'installation
+          NOTES="$(git for-each-ref "refs/tags/$GITHUB_REF_NAME" --format='%(contents)')"
+          printf '%s\n\n---\nPremière installation : télécharger **Suivi-Pix-macOS.zip**, le décompresser et glisser « Suivi Pix.app » dans Applications. Ensuite, les mises à jour se font depuis l’app (bouton « Mises à jour »).\n' "$NOTES" > notes.md
+          gh release create "$GITHUB_REF_NAME" Suivi-Pix-macOS.zip --title "Suivi Pix $GITHUB_REF_NAME" --notes-file notes.md

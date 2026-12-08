@@ -13,6 +13,10 @@ L'app fonctionne sur Mac Intel et Apple Silicon (macOS 11 ou plus récent) et n'
 
 **Premier lancement** : l'app n'est pas signée par un compte développeur Apple, macOS la bloque donc la première fois. Double-cliquer une fois, puis *Réglages Système → Confidentialité et sécurité → Ouvrir quand même*.
 
+## Mettre à jour
+
+Dans l'app : bouton **Mises à jour** (ou bandeau jaune au lancement) → **Mettre à jour maintenant**. L'app télécharge la dernière [Release](../../releases), se remplace et se rouvre ; les réglages et les notes sont gardés.
+
 ## Utilisation
 
 1. L'app s'ouvre dans le navigateur (adresse `127.0.0.1`, elle tourne uniquement sur le Mac).
@@ -55,7 +59,7 @@ python3 -m unittest discover -s tests -v                # tests
 Changer `VERSION` dans `src/server.py`, puis créer un tag :
 
 ```bash
-git tag v1.2.0 && git push origin v1.2.0
+git tag -a v1.10.0 -m "- Nouveauté 1\n- Nouveauté 2" && git push origin v1.10.0
 ```
 
-GitHub construit l'app et crée la Release avec le `.zip`.
+GitHub construit l'app, teste la mise à jour intégrée sur un Mac et crée la Release avec le `.zip` (le message du tag sert de notes de version). Les apps déjà installées la proposent alors au lancement.

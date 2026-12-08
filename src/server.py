@@ -21,7 +21,7 @@ import urllib.request
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "1.8.0"
+VERSION = os.environ.get("SUIVI_PIX_VERSION_OVERRIDE") or "1.9.0"
 # Dans l'app construite (PyInstaller), les fichiers sont dans sys._MEIPASS
 HERE = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # pdf_report.py a cote du serveur
@@ -523,6 +523,29 @@ class Handler(BaseHTTPRequestHandler):
                 import traceback
                 log("ERREUR PDF :\n" + traceback.format_exc())
                 return self._send(200, {"ok": False, "error": "La création du PDF a échoué."})
+        if path == "/api/update/check":
+            import updater
+            try:
+                info = updater.check(VERSION)
+                ok, why = updater.can_self_update()
+                info.update({"ok": True, "canInstall": ok, "why": why})
+                return self._send(200, info)
+            except Exception as e:
+                return self._send(200, {"ok": False, "current": VERSION, "error": str(e), "page": updater.RELEASES_PAGE})
+        if path == "/api/update/install":
+            import updater
+            try:
+                info = updater.check(VERSION)
+                if not info["newer"]:
+                    return self._send(200, {"ok": False, "error": "Vous avez déjà la dernière version (%s)." % VERSION})
+                log("mise a jour %s -> %s" % (VERSION, info["latest"]))
+                updater.install(info["asset_url"], log=log)
+            except Exception as e:
+                log("mise a jour impossible : %s" % e)
+                return self._send(200, {"ok": False, "error": str(e), "page": updater.RELEASES_PAGE})
+            self._send(200, {"ok": True, "latest": info["latest"]})
+            threading.Timer(1.0, _server.shutdown).start()   # le script remplace l'app puis la rouvre
+            return
         if path == "/api/quit":
             log("arret : bouton Quitter")
             self._send(200, {"ok": True})

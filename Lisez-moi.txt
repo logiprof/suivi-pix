@@ -69,14 +69,27 @@ SUIVI PIX — mode d'emploi
      (un fichier à imprimer) ou « un fichier par élève (.zip) », ou le lien PDF
      d'une ligne. « Notes (Excel) » : tableau des notes et barème.
 
-3. CONFIDENTIALITÉ
+3. METTRE À JOUR
+   - Au lancement, Suivi Pix regarde s'il existe une nouvelle version. Si oui,
+     un bandeau jaune s'affiche : « Mettre à jour maintenant ».
+   - On peut aussi vérifier à tout moment avec le bouton « Mises à jour » en
+     haut à droite.
+   - L'app télécharge la nouvelle version, se ferme, se remplace et se rouvre
+     dans un nouvel onglet (environ une minute). Réglages, résultats et notes
+     sont gardés.
+   - Si la mise à jour automatique n'est pas possible (app lancée depuis
+     Téléchargements, par exemple), le bandeau donne le lien vers la page
+     GitHub : télécharger Suivi-Pix-macOS.zip et remplacer l'app dans
+     Applications.
+
+4. CONFIDENTIALITÉ
    - Les mots de passe ne sont jamais enregistrés par l'app : seuls vos choix de
      compétences et le dernier tableau de niveaux sont gardés dans
      ~/Library/Application Support/Suivi Pix/
    - Rangez le fichier des mots de passe (export Forms) dans un endroit protégé et
      supprimez-le quand vous n'en avez plus besoin.
 
-4. SI ÇA NE MARCHE PAS
+5. SI ÇA NE MARCHE PAS
    - Un journal de diagnostic (sans identifiants) est écrit dans
      ~/Library/Logs/Suivi Pix.log : utile à transmettre en cas de problème.
    - « Identifiant ou mot de passe incorrect » : vérifiez la ligne du CSV.

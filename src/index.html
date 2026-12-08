@@ -74,6 +74,13 @@
   .dlg-body { padding:0 22px; overflow:auto; max-height:calc(90vh - 150px); }
   .dlg-foot { padding:14px 22px; border-top:1px solid var(--line); display:flex; justify-content:space-between; align-items:center; gap:10px; }
   #errSection { border-color:var(--err-bg); }
+  .updbar { max-width:1400px; margin:16px auto 0; padding:12px 18px; border-radius:12px; display:flex; gap:12px; align-items:center; flex-wrap:wrap; font-size:14px; }
+  .updbar.new { background:#fff6d6; border:1px solid #f5c400; color:#5c4700; }
+  .updbar.ok { background:var(--ok-bg); color:var(--ok); }
+  .updbar.warn { background:var(--mid-bg); color:var(--mid); }
+  .updbar details { flex-basis:100%; } .updbar pre { white-space:pre-wrap; font:inherit; font-size:13px; margin:6px 0 0; }
+  .updbar .x { margin-left:auto; border:none; background:none; font-size:16px; color:inherit; padding:0 4px; }
+  @media (prefers-color-scheme: dark) { .updbar.new { background:#3a3110; color:#f5d76e; } }
   .tabs { display:flex; gap:4px; background:var(--low-bg); padding:3px; border-radius:10px; }
   .tab { border:none; background:none; padding:6px 14px; border-radius:8px; font-weight:600; color:var(--muted); }
   .tab.active { background:var(--card); color:var(--ink); box-shadow:0 1px 2px rgba(0,0,0,.08); }
@@ -131,9 +138,11 @@
       <option value="app.pix.fr">app.pix.fr</option>
       <option value="app.pix.org">app.pix.org</option>
     </select>
+    <button id="updBtn" title="Vérifier s'il existe une nouvelle version de Suivi Pix">Mises à jour</button>
     <button id="quit">Quitter</button>
   </div>
 </header>
+<div id="updBar" class="updbar" hidden></div>
 
 <main id="analyseView">
   <section>
@@ -897,6 +906,46 @@ $("export").onclick = () => {
   downloadXlsx([...allLists().map(sheetFor), ...(hasClass && !classFilter ? [classSheet()] : []), infoSheet()], "");
 };
 
+/* ---------- Mises à jour de l'app ---------- */
+function showUpd(html, kind) {
+  $("updBar").className = "updbar " + kind; $("updBar").innerHTML = html + `<button class="x" title="Masquer" id="updClose">✕</button>`;
+  $("updBar").hidden = false; $("updClose").onclick = () => { $("updBar").hidden = true; };
+}
+async function checkUpdates(manual) {
+  if (manual) { $("updBtn").disabled = true; $("updBtn").textContent = "Vérification…"; }
+  let r;
+  try { r = await api("/api/update/check"); } catch (e) { r = { ok: false, error: e.message }; }
+  if (manual) { $("updBtn").disabled = false; $("updBtn").textContent = "Mises à jour"; }
+  if (!r.ok) {
+    if (manual) showUpd(`<span><b>Vérification impossible :</b> ${esc(r.error)}</span>` + (r.page ? ` <a href="${esc(r.page)}" target="_blank">Page des versions</a>` : ""), "warn");
+    return;
+  }
+  if (r.newer) {
+    showUpd(`<span><b>Nouvelle version ${esc(r.latest)} disponible</b> (vous avez la ${esc(r.current)}).</span>` +
+      (r.canInstall ? `<button id="updGo" class="primary">Mettre à jour maintenant</button>`
+                    : `<span>${esc(r.why)}</span> <a href="${esc(r.page)}" target="_blank">Télécharger depuis GitHub</a>`) +
+      (r.notes ? `<details><summary>Nouveautés</summary><pre>${esc(r.notes)}</pre></details>` : ""), "new");
+    if (r.canInstall) $("updGo").onclick = () => installUpdate(r.latest);
+  } else if (manual) {
+    showUpd(`<span>✓ Suivi Pix est à jour (version ${esc(r.current)}).</span>`, "ok");
+  }
+}
+async function installUpdate(latest) {
+  if (running && !confirm("Une vérification est en cours. Mettre à jour quand même ?")) return;
+  showUpd(`<span><b>Téléchargement de la version ${esc(latest)}…</b> Ne fermez pas cette page (environ une minute).</span>`, "new");
+  try { await api("/api/settings/save", { ...settings, lastResults: results }); } catch {}
+  let r;
+  try { r = await api("/api/update/install"); } catch (e) { r = { ok: false, error: e.message }; }
+  if (!r.ok) {
+    showUpd(`<span><b>Mise à jour impossible :</b> ${esc(r.error)}</span>` + (r.page ? ` <a href="${esc(r.page)}" target="_blank">Télécharger depuis GitHub</a>` : ""), "warn");
+    return;
+  }
+  document.body.innerHTML = `<main><section><h2>Mise à jour vers la version ${esc(r.latest)}…</h2>
+    <p class="hint">Suivi Pix se ferme, s'installe et se rouvre dans un nouvel onglet dans quelques secondes. Vos réglages, résultats et notes sont gardés.</p>
+    <p class="hint">Vous pouvez fermer cet onglet. Si rien ne s'ouvre d'ici une minute, relancez Suivi Pix depuis le dossier Applications.</p></section></main>`;
+}
+$("updBtn").onclick = () => checkUpdates(true);
+
 /* ---------- Démarrage / arrêt ---------- */
 $("quit").onclick = async () => {
   if (running && !confirm("Une vérification est en cours. Quitter quand même ?")) return;
@@ -921,6 +970,7 @@ window.addEventListener("pagehide", () => { try { navigator.sendBeacon("/api/bye
   } catch {}
   $("domain").value = settings.domain;
   renderResults();
+  checkUpdates(false);   // vérification discrète au lancement
 })();
 </script>
 <script>
