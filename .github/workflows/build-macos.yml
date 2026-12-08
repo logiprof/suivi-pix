@@ -134,4 +134,9 @@ jobs:
           # Notes = message du tag (nouveautés), + rappel d'installation
           NOTES="$(git for-each-ref "refs/tags/$GITHUB_REF_NAME" --format='%(contents)')"
           printf '%s\n\n---\nPremière installation : télécharger **Suivi-Pix-macOS.zip**, le décompresser et glisser « Suivi Pix.app » dans Applications. Ensuite, les mises à jour se font depuis l’app (bouton « Mises à jour »).\n' "$NOTES" > notes.md
-          gh release create "$GITHUB_REF_NAME" Suivi-Pix-macOS.zip --title "Suivi Pix $GITHUB_REF_NAME" --notes-file notes.md
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            # Version créée depuis la page « Releases » de GitHub : on y ajoute l'app
+            gh release upload "$GITHUB_REF_NAME" Suivi-Pix-macOS.zip --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" Suivi-Pix-macOS.zip --title "Suivi Pix $GITHUB_REF_NAME" --notes-file notes.md
+          fi
